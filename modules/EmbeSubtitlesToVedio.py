@@ -1,10 +1,10 @@
 import os
-import sys
+# import sys
 import subprocess
 # import logging
 # from datetime import datetime
 
-def embed_subtitles(ffmpeg_dir, video_path, bilingual_sub, original_sub, language_name):
+def embed_subtitles(ffmpeg_dir, video_path, ollama_srt, whisper_srt, language_name):
     """合并字幕到视频文件"""
     # 创建输出目录
     output_dir = os.path.join(os.path.dirname(video_path), "OUTPUT")
@@ -21,11 +21,11 @@ def embed_subtitles(ffmpeg_dir, video_path, bilingual_sub, original_sub, languag
     ]
 
     # 添加双语字幕输入（如果存在）
-    if bilingual_sub:
-        cmd.extend(['-i', bilingual_sub])
+    if ollama_srt:
+        cmd.extend(['-i', ollama_srt])
 
     # 添加原始语言字幕输入
-    cmd.extend(['-i', original_sub])
+    cmd.extend(['-i', whisper_srt])
 
     # 映射流
     cmd.extend([
@@ -37,16 +37,17 @@ def embed_subtitles(ffmpeg_dir, video_path, bilingual_sub, original_sub, languag
     ])
 
     # 添加字幕流映射
-    if bilingual_sub:
+    if ollama_srt:
         cmd.extend(['-map', '1', '-map', '2'])
         # 添加字幕元数据
         cmd.extend([
-            '-metadata:s:s:0', 'language=双语字幕',
+            '-metadata:s:s:0', 'language=mul',
             '-disposition:s:0', 'default',
             '-metadata:s:s:1', f'language={language_name}',
         ])
     else:
-        cmd.extend(['-map', '2'])
+        # cmd.extend(['-map', '2'])
+        cmd.extend(['-map', '1'])
         # 添加单字幕元数据
         cmd.extend([
             '-metadata:s:s:0', f'language={language_name}',

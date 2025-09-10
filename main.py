@@ -7,6 +7,7 @@ import os
 import sys
 import threading
 import time
+# import datetime # 临时调试
 import PySimpleGUI as sg
 from modules.FasterWhisperSubTitles import (
     locate_whisper_executable,
@@ -20,7 +21,7 @@ from modules import translation_engine # 翻译工具
 from modules.EmbeSubtitlesToVedio import embed_subtitles # 视频合并工具
 
 # 全局变量
-PROGRAM_NAME = "Faster-Whisper 语音识别工具"
+PROGRAM_NAME = "AI一站式字幕生成工具(WINDOWS)"
 active_processing = False
 exit_flag = False
 NEED_LOG = True
@@ -58,6 +59,15 @@ def main():
     # 读取语言映射配置 ==========================================================
     LANGUAGE_MAP, TAG_TO_LANGUAGE = config_loader.load_language_config()
 
+    # 读取参数1文件 ==========================================================
+    silent_input_file = ""
+    if len(sys.argv) > 1:
+        silent_input_file = sys.argv[1]
+        if os.path.isfile(silent_input_file):
+            print(f"检测到拖放的文件: {silent_input_file}")
+        else:
+            silent_input_file = ""
+
 
     if whisper_exe:
         model_dir = os.path.join(os.path.dirname(whisper_exe), "_models")
@@ -69,13 +79,19 @@ def main():
     ollama_host = "http://localhost:11434"
     ollama_models = ollama_utils.list_ollama_models(ollama_host)
 
-    if ollama_models and DEFAULT_OLLAMA_MODELS:
-        # 尝试选择第一个模型
-        for selected_model in DEFAULT_OLLAMA_MODELS:
-            if selected_model in ollama_models:
-                break
-        else:
-            selected_model = ollama_models[0] if ollama_models else ""
+
+
+    def sleletc_def_mode(ollama_models, DEFAULT_OLLAMA_MODELS):
+        if ollama_models and DEFAULT_OLLAMA_MODELS:
+            # 尝试选择第一个模型
+            for selected_model in DEFAULT_OLLAMA_MODELS:
+                if selected_model in ollama_models:
+                    break
+            else:
+                selected_model = ollama_models[0] if ollama_models else ""
+        return selected_model
+
+    selected_model = sleletc_def_mode(ollama_models, DEFAULT_OLLAMA_MODELS)
 
 
     # 布局
@@ -116,13 +132,13 @@ def main():
 
         # 视频文件选择
         [sg.Text("视频文件:"),
-         sg.InputText(key="-VIDEO_FILE-", size=(50, 1)),
+         sg.InputText(silent_input_file, key="-VIDEO_FILE-", size=(50, 1)),
          sg.FileBrowse("浏览", button_color=("white", "#4CAF88"),
                        file_types=(("视频文件", ("*.mp4", "*.MP4")), ("所有文件", "*.*"))),
          sg.Checkbox("合成视频",key="-EMBED_SUB_TO_VDO-", default=True)],
 
         # 输出区域
-        [sg.Output(size=(80, 10), key="-OUTPUT-")],
+        [sg.Output(size=(80, 20), key="-OUTPUT-")],
 
         # 按钮区域
         [
@@ -133,6 +149,7 @@ def main():
     ]
 
     window = sg.Window(PROGRAM_NAME, layout)
+
 
     # 定义线程函数
     def run_faster_whisper(window, whisper_exe, video_file, model, use_vad, use_enhance):
@@ -145,7 +162,7 @@ def main():
             exit_flag = False
 
             # 调用处理函数
-            srt_file, lang_code = process_video_with_faster_whisper(
+            whisper_srt, lang_code = process_video_with_faster_whisper(
                 whisper_exe, video_file, model, use_vad, use_enhance
             )
 
@@ -153,7 +170,7 @@ def main():
             elapsed_time = time.time() - start_time
 
             # 发送完成事件
-            window.write_event_value("-PROCESSING_DONE-", (srt_file, lang_code, elapsed_time))
+            window.write_event_value("-PROCESSING_DONE-", (whisper_srt, lang_code, elapsed_time))
         except Exception as e:
             # 计算耗时
             elapsed_time = time.time() - start_time
@@ -242,6 +259,7 @@ def main():
             translation_progress_counter += 1
 
             # 等待0.2秒
+            window["-START-"].update(disabled=True)
             time.sleep(1)
 #===================================================================================================
     while True:
@@ -300,7 +318,7 @@ def main():
 
             if ollama_models:
                 # 尝试选择第一个模型
-                selected_model = ollama_models[0] if ollama_models else ""
+                selected_model = sleletc_def_mode(ollama_models, DEFAULT_OLLAMA_MODELS)
 
                 # 更新下拉列表
                 window["-OLLAMA_MODEL-"].update(values=ollama_models, value=selected_model)
@@ -313,6 +331,7 @@ def main():
 
         if event == "-START-":
             # 获取输入值
+            # add2log("="*50)
             whisper_exe = values["-WHISPER_EXE-"]
             video_file = values["-VIDEO_FILE-"]
             model = values["-MODEL-"]
@@ -336,6 +355,7 @@ def main():
             # 开始处理
             try:
                 window["-START-"].update(disabled=True)
+
                 print("开始处理视频...")
                 window.refresh()
 
@@ -357,22 +377,21 @@ def main():
 
         # 处理完成事件
         if event == "-PROCESSING_DONE-":
-            srt_file, lang_code, elapsed_time = values["-PROCESSING_DONE-"]
+            whisper_srt, lang_code, elapsed_time = values["-PROCESSING_DONE-"]
 
-            print(f"语音识别完成！字幕文件: {srt_file}")
+            print(f"语音识别完成！字幕文件: {whisper_srt}")
             print(f"检测到的语言代码: {lang_code}")
             print(f"阶段耗时: {elapsed_time:.2f}秒")
 
+            # 反查tag到语言名
+            ollama_lang = TAG_TO_LANGUAGE.get(lang_code)
+
             # 检查是否为中文（zh开头的语言代码）
-            if lang_code.startswith(("zh", "cn", "ch")):
+            if lang_code.startswith(("zh", "chi", "ch")):
                 print(f"检测到中文内容({lang_code})，跳过翻译流程")
-                window["-START-"].update(disabled=False)
-                if embed_sub:
-                    print("合成单字幕到新文件")
-                    output_srt = ""
-                    embed_success,embed_file = embed_subtitles(ffmpeg_dir, video_file, output_srt, srt_file, ollama_lang)
-                else:
-                    print("不合成视频文件，操作结束！")
+                # add2log("进入-检测到中文内容-")
+                window.write_event_value("-TRANSLATION_DONE-", ("", 0))
+                # add2log("已发送-TRANSLATION_DONE-")
                 continue  # 跳过后续翻译流程
 
             # 启动翻译流程
@@ -382,27 +401,24 @@ def main():
                 ollama_host = values["-OLLAMA_HOST-"]
                 ollama_model = window["-OLLAMA_MODEL-"].Values
 
-
-                # 反查tag到语言名
-                ollama_lang = TAG_TO_LANGUAGE.get(lang_code)
-
                 #选定最佳模型
-                for ollama_lang, model in BEST_MODEL_IN_LANG.items():
-                    if model in ollama_model:
-                        selected_model = model
-                        break
+                for lang, model in BEST_MODEL_IN_LANG.items():
+                    if lang == ollama_lang:
+                        if model in ollama_model:
+                            selected_model = model
+                            break
                 # 更新下拉列表
                 window["-OLLAMA_MODEL-"].update(values=ollama_models, value=selected_model)
 
                 # 生成输出文件名
                 output_lang = "多语言"
-                output_srt = srt_utils.generate_output_filename(
-                    srt_file,
+                ollama_srt = srt_utils.generate_output_filename(
+                    whisper_srt,
                     output_lang,
                     LANGUAGE_MAP
                 )
 
-                print(f"开始翻译字幕: {os.path.basename(srt_file)} -> {os.path.basename(output_srt)}")
+                print(f"开始翻译字幕: {os.path.basename(whisper_srt)} -> {os.path.basename(ollama_srt)}")
                 print(f"使用翻译模型：{selected_model}")
                 print("翻译中...", end="", flush=True)  # 不换行，准备显示进度指示器
 
@@ -410,8 +426,8 @@ def main():
                 translation_thread = threading.Thread(
                     target=run_translation,
                     args=(window,
-                          srt_file,
-                          output_srt,
+                          whisper_srt,
+                          ollama_srt,
                           ollama_lang,
                           selected_model,
                           ollama_host),
@@ -432,26 +448,45 @@ def main():
             print(f"耗时: {elapsed_time:.2f}秒")
 
             window["-START-"].update(disabled=False)
+
+# ===================================================================
         # 翻译完成事件
         if event == "-TRANSLATION_DONE-":
-            output_srt, elapsed_time = values["-TRANSLATION_DONE-"]
+            ollama_srt, elapsed_time = values["-TRANSLATION_DONE-"]
             # 清除进度指示器
             print("\r", end="", flush=True)
             print("")
             print(f"翻译完成！")
             print(f"视频文件: {os.path.basename(video_file)}")
-            print(f"原音字幕: {os.path.basename(srt_file)}")
-            print(f"双语字幕: {os.path.basename(output_srt)}")
+            print(f"原音字幕: {os.path.basename(whisper_srt)}")
+            print(f"双语字幕: {os.path.basename(ollama_srt)}")
             print(f"翻译耗时: {elapsed_time:.2f}秒")
             #合成字幕到output内视频文件
+            mp4_tag = LANGUAGE_MAP.get(ollama_lang, [None, None])[1] #反查MP4语言标记
+            # add2log("进入-TRANSLATION_DONE-")
+            # add2log(f"ffmpeg_dir={ffmpeg_dir}")
+            # add2log(f"video_file={video_file}")
+            # add2log(f"ollama_srt={ollama_srt}")
+            # add2log(f"whisper_srt={whisper_srt}")
+            # add2log(f"ollama_lang={ollama_lang}")
+            # add2log(f"mp4_tagP={mp4_tag}")
 
             if embed_sub:
-                print("合成双字幕到新文件")
-                embed_success,embed_file = embed_subtitles(ffmpeg_dir, video_file, output_srt, srt_file, ollama_lang)
+                print("合成字幕到新文件")
+                if ollama_srt=="":ollama_srt=False
+                embed_success,embed_file = embed_subtitles(ffmpeg_dir,
+                                                           video_file,
+                                                           ollama_srt,
+                                                           whisper_srt,
+                                                           mp4_tag)
             else:
                 print("不合成视频文件，操作结束！")
 
-            # sg.popup(f"双语字幕生成成功", f"文件路径: {output_srt}")
+            print("="*69)
+            window["-START-"].update(disabled=False)
+
+
+            # sg.popup(f"双语字幕生成成功", f"文件路径: {whisper_srt}")
 
         # 翻译错误事件
         if event == "-TRANSLATION_ERROR-":
@@ -468,6 +503,26 @@ def main():
             print(f"\r{symbol}", end="", flush=True)
 
     window.close()
+# 临时调试 =================================================================
+# InfoProgramName = ""
+# def get_program_name(): return InfoProgramName or os.path.splitext(os.path.basename(sys.argv[0]))[0] or "Untitled_App"
+#
+#
+# def add2log(content):
+#     global NEED_LOG
+#     if not NEED_LOG : return
+#     log_file = f"{get_program_name()}.log"
+#     log_entry = "\n" if content == "\n" else f"{datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')} - {content}\n"
+#     try:
+#         with open(log_file, 'a', encoding='utf-8') as f:
+#             f.write(log_entry)
+#
+#     except Exception as e:
+#         print(f"日志写入失败: {str(e)}\n日志内容: {log_entry}")
+#         # if DebugModeErr: print(f"异常位置: {get_error_location(e)}")
+
+
+# end add2log
 
 
 if __name__ == "__main__":

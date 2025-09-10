@@ -14,7 +14,7 @@ import sys
 import subprocess
 import json
 import shutil
-import configparser
+# import configparser
 
 """================= 全局变量 ================="""
 # 语言映射表
@@ -257,8 +257,8 @@ def main():
     exit_code = execute_whisper_command(command)
 
     if exit_code != 0:
-        print(f"\n错误: 处理失败 (退出码 {exit_code})")
-        return 1
+        print(f"\n错误: 处理带错误 (错误码 {exit_code})")
+        # return 1                                      # 允许程序带错误完成
 
     # 7. 后置处理
     final_srt = post_process_results(video_file, LANGUAGE_MAP)
@@ -294,7 +294,8 @@ def process_video_with_faster_whisper(whisper_exe, video_file, whisper_model, us
     # 执行命令
     exit_code = execute_whisper_command(command)
     if exit_code != 0:
-        raise RuntimeError(f"语音识别失败，退出码: {exit_code}")
+        print(f"语音识别带错误，错误码: {exit_code}")
+        # raise RuntimeError(f"语音识别失败，退出码: {exit_code}")
 
     # 后置处理
     final_srt = post_process_results(video_file, LANGUAGE_MAP)
