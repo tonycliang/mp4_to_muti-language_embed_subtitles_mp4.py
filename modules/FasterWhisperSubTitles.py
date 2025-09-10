@@ -31,7 +31,7 @@ LANGUAGE_MAP = {
 """================= 核心功能函数 ================"""
 
 
-def build_whisper_command(whisper_exe, whisper_model, input_file, use_vad, use_enhance):
+def build_whisper_command(whisper_exe, whisper_model, input_file, whisper_lang, use_vad, use_enhance):
     """构建执行命令"""
     # 处理输入文件路径（添加引号）
     input_path = os.path.abspath(input_file)
@@ -52,6 +52,10 @@ def build_whisper_command(whisper_exe, whisper_model, input_file, use_vad, use_e
         "-f", "json", "srt",  # 同时输出JSON和SRT格式
         "-o", "source"  # 使用 -o source 参数确保输出在视频旁边
     ]
+
+    # 增加语言选项
+    if not whisper_lang in ("AUTO", "auto", None, ""):
+        command.extend(["--language", whisper_lang])
 
     # VAD过滤器：默认开启，只有用户选择关闭时才添加参数
     if not use_vad:
@@ -267,7 +271,9 @@ def main():
     return 0
 
 # ==========================用于导入的模块==============================
-def process_video_with_faster_whisper(whisper_exe, video_file, whisper_model, language_map_main, use_vad=True, use_enhance=False, ):
+def process_video_with_faster_whisper(whisper_exe, video_file, whisper_model,
+                                      language_map_main, lang="AUTO",
+                                      use_vad=True, use_enhance=False, ):
     """
     使用faster-whisper处理视频文件，生成字幕并返回处理后的字幕文件路径和语言代码
 
@@ -281,15 +287,25 @@ def process_video_with_faster_whisper(whisper_exe, video_file, whisper_model, la
     返回:
         tuple: (字幕文件路径, 语言代码) 例如: ("D:/videos/sample.zh.srt", "zh")
     """
+    # 判断手动语言
+    if lang == "AUTO":
+        whisper_lang = "AUTO"
+    else:
+        if lang in language_map_main:
+            whisper_lang = language_map_main.get(lang)[0]
+        else:
+            whisper_lang = "AUTO"
+
     # 构建命令
     command = build_whisper_command(
         whisper_exe=whisper_exe,
         whisper_model=whisper_model,
         input_file=video_file,
+        whisper_lang=whisper_lang,
         use_vad=use_vad,
         use_enhance=use_enhance
     )
-    # print(f"执行命令: {' '.join(command)}")
+    print(f"执行命令: {' '.join(command)}")
 
     # 执行命令
     exit_code = execute_whisper_command(command)

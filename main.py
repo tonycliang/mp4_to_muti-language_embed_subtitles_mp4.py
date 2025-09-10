@@ -26,6 +26,7 @@ active_processing = False
 exit_flag = False
 NEED_LOG = True
 DEBUG_MODE = False
+SAVE_SUBS = True
 DEFAULT_OLLAMA_MODELS = []
 BEST_MODEL_IN_LANG = {}
 MAX_TRY = 3
@@ -38,7 +39,7 @@ translation_progress_active = False
 translation_progress_counter = 0
 
 def main():
-    global NEED_LOG, DEBUG_MODE,  MAX_TRY, MAX_TIMEOUT
+    global NEED_LOG, DEBUG_MODE,  MAX_TRY, MAX_TIMEOUT, SAVE_SUBS
     global DEFAULT_OLLAMA_MODELS, BEST_MODEL_IN_LANG, LANGUAGE_MAP, TAG_TO_LANGUAGE
     global active_translation, exit_flag_translation
     # 设置UI主题
@@ -56,6 +57,7 @@ def main():
     BEST_MODEL_IN_LANG = main_config.get('BEST_MODEL_IN_LANG')
     MAX_TRY = main_config.get('MAX_TRY')
     MAX_TIMEOUT = main_config.get('MAX_TIMEOUT')
+    SAVE_SUBS = main_config.get('SAVE_SUBS')
     # 读取语言映射配置 ==========================================================
     LANGUAGE_MAP, TAG_TO_LANGUAGE = config_loader.load_language_config()
 
@@ -120,8 +122,18 @@ def main():
                 enable_events=True,
                 pad=(0, 0)
             ),
-            sg.Checkbox("启用VAD过滤器", default=True, key="-USE_VAD-", pad=(20, 0)),
-            sg.Checkbox("启用语音增强", default=False, key="-USE_ENHANCE-", pad=(20, 0))
+            sg.Text("语言:", pad=(0, 0)),
+            sg.Combo(
+                ["AUTO", *LANGUAGE_MAP.keys()],
+                default_value = "AUTO",
+                key="-WHISPER_LANG-",
+                size=(8,1),
+                readonly=True,
+                enable_events=True,
+                pad=(5,0)
+            ),
+            sg.Checkbox("VAD过滤器", default=True, key="-USE_VAD-", pad=(5, 0)),
+            sg.Checkbox("语音增强", default=False, key="-USE_ENHANCE-", pad=(5, 0))
         ],
 
         # 分割线
@@ -146,7 +158,7 @@ def main():
          sg.FileBrowse("浏览", button_color=("white", "#4CAF88"),
                        file_types=(("视频文件", ("*.mp4", "*.MP4")), ("所有文件", "*.*"))),
          sg.Checkbox("合成视频",key="-EMBED_SUB_TO_VDO-", default=True, enable_events= True),
-         sg.Checkbox("保留字幕",key="-SAVE_SUBS-", default=True, enable_events= True)
+         sg.Checkbox("保留字幕",key="-SAVE_SUBS-", default=SAVE_SUBS, enable_events= True)
          ],
 
 
@@ -165,7 +177,7 @@ def main():
 
 
     # 定义线程函数
-    def run_faster_whisper(window, whisper_exe, video_file, model, use_vad, use_enhance):
+    def run_faster_whisper(window, whisper_exe, video_file, model, whisper_lang, use_vad, use_enhance):
         """在单独线程中运行语音识别任务"""
         global active_processing, exit_flag
 
@@ -176,7 +188,7 @@ def main():
 
             # 调用处理函数
             whisper_srt, lang_code = process_video_with_faster_whisper(
-                whisper_exe, video_file, model, LANGUAGE_MAP,use_vad, use_enhance
+                whisper_exe, video_file, model, LANGUAGE_MAP, whisper_lang, use_vad, use_enhance
             )
 
             # 计算耗时
@@ -252,7 +264,7 @@ def main():
             # 重置活动标志
             active_translation = False
             exit_flag_translation = False
-
+# ======================================================================================
     def translation_progress_indicator(window):
         """在翻译过程中显示进度指示器"""
         global translation_progress_active, translation_progress_counter
@@ -264,16 +276,42 @@ def main():
         progress_symbols = ["|", "/", "-", "\\"]
 
         while translation_progress_active:
-            # 更新进度指示器
-            # symbol = progress_symbols[translation_progress_counter % 4]
-            # window.write_event_value("-TRANSLATION_PROGRESS-", symbol)
-
-            # 增加计数器
-            translation_progress_counter += 1
-
-            # 等待0.2秒
             window["-START-"].update(disabled=True)
-            time.sleep(1)
+            time.sleep(60)
+# =====================================================================
+    def format_time(seconds):
+        """将秒数格式化为最合适的可读格式（包含日级别）"""
+        seconds = max(0, round(seconds))
+
+        # 计算时间分量
+        days = seconds // 86400  # 86400 = 24 * 3600
+        hours = (seconds % 86400) // 3600
+        minutes = (seconds % 3600) // 60
+        seconds = seconds % 60
+
+        parts = []
+
+        # 添加天部分（如果有）
+        if days > 0:
+            parts.append(f"{days}天")
+
+        # 添加小时部分（如果有天或小时不为0）
+        if hours > 0 or (days > 0 and (minutes > 0 or seconds > 0)):
+            parts.append(f"{hours}时")
+
+        # 添加分钟部分（如果有天、小时或分钟不为0）
+        if minutes > 0 or (days > 0 or hours > 0) and seconds > 0:
+            parts.append(f"{minutes}分")
+
+        # 添加秒数部分（如果天、小时和分钟都为0，或者秒数不为0）
+        if seconds > 0 or (days == 0 and hours == 0 and minutes == 0):
+            parts.append(f"{seconds}秒")
+
+        # 如果所有部分都是0，则返回"0秒"
+        if not parts:
+            return "0秒"
+
+        return "".join(parts)
 #===================================================================================================
     while True:
         event, values = window.read()
@@ -362,6 +400,7 @@ def main():
             use_enhance = values["-USE_ENHANCE-"]
             embed_sub = values["-EMBED_SUB_TO_VDO-"]
             save_subs = values["-SAVE_SUBS-"]
+            whisper_lang = values["-WHISPER_LANG-"]
 
             # 验证输入
             if not all([whisper_exe, video_file, model]):
@@ -369,7 +408,7 @@ def main():
                 continue
 
             if not os.path.isfile(whisper_exe):
-                sg.popup_error(f"找不到文件: {whisper_exe}")
+                sg.popup_error(f"找不到 whisper: {whisper_exe}")
                 continue
 
             if not os.path.isfile(video_file):
@@ -390,7 +429,7 @@ def main():
                 # 创建并启动处理线程
                 processing_thread = threading.Thread(
                     target=run_faster_whisper,
-                    args=(window, whisper_exe, video_file, model, use_vad, use_enhance),
+                    args=(window, whisper_exe, video_file, model, whisper_lang, use_vad, use_enhance),
                     daemon=True
                 )
                 processing_thread.start()
@@ -403,9 +442,10 @@ def main():
         if event == "-PROCESSING_DONE-":
             whisper_srt, lang_code, elapsed_time = values["-PROCESSING_DONE-"]
 
-            print(f"语音识别完成！原文字幕: {whisper_srt}")
+            print(f"语音识别完成！原音字幕: {os.path.basename(whisper_srt)}")
             # print(f"检测到的语言代码: {lang_code}")
-            print(f"语音识别耗时: {elapsed_time:.2f}秒")
+
+            print(f"语音识别耗时: {format_time(elapsed_time)}")
             print("-" * 69)
 
             # 反查tag到语言名
@@ -469,7 +509,7 @@ def main():
             error_msg, elapsed_time = values["-PROCESSING_ERROR-"]
 
             print(f"语音识别失败: {error_msg}")
-            print(f"耗时: {elapsed_time:.2f}秒")
+            print(f"耗时: {format_time(elapsed_time)}")
 
             window["-START-"].update(disabled=False)
 
@@ -484,7 +524,7 @@ def main():
             print(f"视频文件: {os.path.basename(video_file)}")
             print(f"原音字幕: {os.path.basename(whisper_srt)}")
             print(f"双语字幕: {os.path.basename(ollama_srt)}")
-            print(f"翻译耗时: {elapsed_time:.2f}秒")
+            print(f"翻译耗时: {format_time(elapsed_time)}")
             print("-" * 69)
 
             #合成字幕到output内视频文件
@@ -509,6 +549,8 @@ def main():
             else:
                 print("不合成视频文件，操作结束！")
 
+            total_time_elapsed = time.time()-start_time
+            print(f"总耗时：{format_time(total_time_elapsed)}")
             print("="*69)
             window["-START-"].update(disabled=False)
 
@@ -519,7 +561,7 @@ def main():
             # 清除进度指示器
             print("\r", end="", flush=True)
             print(f"翻译失败: {error_msg}")
-            print(f"耗时: {elapsed_time:.2f}秒")
+            print(f"耗时: {format_time(elapsed_time)}")
             sg.popup_error("翻译错误", f"错误信息: {error_msg}")
             window["-START-"].update(disabled=False)
 

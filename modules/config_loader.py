@@ -21,6 +21,7 @@ def load_ollama_config(config_path='ollamaConfig.ini'):
         debug_mode = config.getboolean('General', 'debug_mode', fallback=False)
         max_try = config.getint('General', 'max_try', fallback=3)
         max_timeout = config.getint('General', 'max_timeout', fallback=10)
+        save_subs = config.getboolean('General', 'save_subs', fallback=False)
 
         # 获取默认模型列表
         default_models_str = config.get('Models', 'default_models', fallback='')
@@ -38,7 +39,8 @@ def load_ollama_config(config_path='ollamaConfig.ini'):
             'DEFAULT_OLLAMA_MODELS': default_models,
             'BEST_MODEL_IN_LANG': best_model_in_lang,
             'MAX_TRY': max_try,
-            'MAX_TIMEOUT': max_timeout
+            'MAX_TIMEOUT': max_timeout,
+            'SAVE_SUBS': save_subs
         }
     except Exception as e:
         logging.error(f"配置文件加载失败: {str(e)}")
