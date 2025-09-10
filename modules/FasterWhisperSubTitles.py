@@ -305,7 +305,7 @@ def process_video_with_faster_whisper(whisper_exe, video_file, whisper_model,
         use_vad=use_vad,
         use_enhance=use_enhance
     )
-    print(f"执行命令: {' '.join(command)}")
+    # print(f"执行命令: {' '.join(command)}")
 
     # 执行命令
     exit_code = execute_whisper_command(command)
