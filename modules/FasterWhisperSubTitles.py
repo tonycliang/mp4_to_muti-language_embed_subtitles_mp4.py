@@ -55,7 +55,10 @@ def build_whisper_command(whisper_exe, whisper_model, input_file, whisper_lang, 
 
     # 增加语言选项
     if not whisper_lang in ("AUTO", "auto", None, ""):
+        print(f"人工指定的语言标签：{whisper_lang}")
         command.extend(["--language", whisper_lang])
+    else:
+        print(f"按前30秒语音自动识别语言")
 
     # VAD过滤器：默认开启，只有用户选择关闭时才添加参数
     if not use_vad:
@@ -293,6 +296,7 @@ def process_video_with_faster_whisper(whisper_exe, video_file, whisper_model,
     else:
         if lang in language_map_main:
             whisper_lang = language_map_main.get(lang)[0]
+            print(f"人工指定的识别语言：{lang}")
         else:
             whisper_lang = "AUTO"
 
