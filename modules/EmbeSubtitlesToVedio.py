@@ -8,8 +8,11 @@ def embed_subtitles(ffmpeg_dir, video_path, ollama_srt, whisper_srt, language_na
     """合并字幕到视频文件"""
     # 创建输出目录
     output_dir = os.path.join(os.path.dirname(video_path), "OUTPUT")
-    os.makedirs(output_dir, exist_ok=True)
-    print(f"创建输出目录: {output_dir}")
+    if not os.path.exists(output_dir):
+        os.makedirs(output_dir, exist_ok=True)
+        print(f"创建输出目录: {output_dir}")
+    else:
+        print(f"输出目录为: {output_dir}")
 
     # 输出文件名（保持原文件名）
     output_file = os.path.join(output_dir, os.path.basename(video_path))

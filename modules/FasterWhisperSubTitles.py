@@ -25,7 +25,7 @@ LANGUAGE_MAP = {
     "vi": "越南语", "tl": "他加禄语", "hi": "印地语",
     "ta": "泰米尔语", "fr": "法语", "es": "西班牙语",
     "my": "缅甸语", "km": "高棉语", "lo": "老挝语",
-    "mul": "多语言", "None": "未知"
+    "mul": "多语言", "und": "未知"
 }
 
 """================= 核心功能函数 ================"""
@@ -128,7 +128,7 @@ def rename_srt_with_language(srt_file, lang_code, language_map):
     # 如果目标文件已存在，删除它
     if os.path.exists(new_name):
         os.remove(new_name)
-        print(f"已删除同名文件: {new_name}")
+        # print(f"已删除同名文件: {new_name}")
 
     # 重命名文件
     shutil.move(srt_file, new_name)
@@ -185,12 +185,12 @@ def post_process_results(video_file, language_map):
 
     # 4. 重命名SRT文件（使用语言代码）
     final_srt = rename_srt_with_language(srt_output, detected_lang, language_map)
-    print(f"字幕文件重命名为: {final_srt}")
+    # print(f"字幕文件重命名为: {final_srt}")
 
     # 5. 删除临时JSON文件
     if os.path.exists(json_output):
         os.remove(json_output)
-        print(f"已删除临时文件: {json_output}")
+        print(f"已删除临时文件")
 
     return final_srt
 
@@ -267,7 +267,7 @@ def main():
     return 0
 
 # ==========================用于导入的模块==============================
-def process_video_with_faster_whisper(whisper_exe, video_file, whisper_model, use_vad=True, use_enhance=False):
+def process_video_with_faster_whisper(whisper_exe, video_file, whisper_model, language_map_main, use_vad=True, use_enhance=False, ):
     """
     使用faster-whisper处理视频文件，生成字幕并返回处理后的字幕文件路径和语言代码
 
@@ -289,13 +289,15 @@ def process_video_with_faster_whisper(whisper_exe, video_file, whisper_model, us
         use_vad=use_vad,
         use_enhance=use_enhance
     )
-    print(f"执行命令: {' '.join(command)}")
+    # print(f"执行命令: {' '.join(command)}")
 
     # 执行命令
     exit_code = execute_whisper_command(command)
     if exit_code != 0:
         print(f"语音识别带错误，错误码: {exit_code}")
         # raise RuntimeError(f"语音识别失败，退出码: {exit_code}")
+
+    LANGUAGE_MAP = {value[0]: key for key, value in language_map_main.items()}
 
     # 后置处理
     final_srt = post_process_results(video_file, LANGUAGE_MAP)
